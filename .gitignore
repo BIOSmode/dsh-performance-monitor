@@ -1,0 +1,23 @@
+# dependencies created by setup-test-runtime.mjs (junctions into the installed DSH)
+node_modules/
+test/node_modules/
+
+# local run artifacts
+*.log
+test/*.png
+
+# machine-specific scratch tools kept out of the published tree
+_probe*.mjs
+find-*.cjs
+find-*.mjs
+probe-*.mjs
+extract-source.mjs
+list-installed.mjs
+inspect-*.mjs
+read-installed.mjs
+repair-legacy-session.mjs
+timing-store.mjs
+dev_tools/
+
+.DS_Store
+Thumbs.db

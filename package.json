@@ -1,0 +1,62 @@
+{
+  "name": "@local/dsh-performance-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local, privacy-conscious DSH turn and plugin-listener timing diagnostics.",
+  "license": "MIT",
+  "main": "index.js",
+  "client": "client.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "client.css",
+    "locale.js",
+    "icon.svg",
+    "cordis.patch.yml",
+    "config.js",
+    "schema.mjs",
+    "projection.mjs",
+    "view-model.mjs",
+    "instrumentation.mjs",
+    "runtime-core.mjs",
+    "daily-report.mjs"
+  ],
+  "engines": {
+    "dsh": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "meta": {
+    "title": "DSH 耗时监控",
+    "description": "在本地拆解每轮任务的模型、工具与插件监听器耗时。"
+  },
+  "dependencies": {
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "scripts": {
+    "test": "node run-tests.mjs"
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-performance-monitor
+      name: "@local/dsh-performance-monitor"
