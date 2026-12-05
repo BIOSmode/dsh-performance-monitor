@@ -1,6 +1,6 @@
 # dsh-performance-monitor
 
-给 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) 用的**本机耗时监控插件**：在输入框下方加一个「耗时」入口，告诉你一轮任务的时间花在哪一段、哪些工具最慢、以及这些工具是由谁注册的。
+给 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 用的**本机耗时监控插件**：在输入框下方加一个「耗时」入口，告诉你一轮任务的时间花在哪一段、哪些工具最慢、以及这些工具是由谁注册的。
 
 > 目标是回答「这一轮为什么慢」，**不是**判定「哪个插件有问题」。工具耗时只说明时间花在该工具的调用链上，可能包含网络、模型、外部服务和调度等待。
 
@@ -35,8 +35,10 @@
 
 要求 DSH `0.2.2-rc.5`（`engines.dsh`）。任选其一：
 
-1. **界面安装**：DSH → 插件 → 添加插件 → 安装第三方插件，在「包名或地址」里填本仓库的 **GitHub 仓库地址**或**本地目录路径**（同一入口也支持 npm 包名）。
-2. **让 DSH Agent 执行**：`plugin_manager install_bundle <GitHub 仓库地址 | 本地目录路径 | npm 包名>`。
+1. **界面安装**：DSH → 插件 → 添加插件 → 安装第三方插件，在「包名或地址」里填
+   `https://github.com/BIOSmode/dsh-performance-monitor`
+   （同一入口也接受本地目录路径或 npm 包名）。
+2. **让 DSH Agent 执行**：`plugin_manager install_bundle https://github.com/BIOSmode/dsh-performance-monitor`（同样接受本地目录路径或 npm 包名）。
 
 安装后**重启 DSH**（host 侧代码不会热更新）。改前端文件后按 `F12` 打开 DevTools，在 DevTools 里硬刷新（`Ctrl+Shift+R`）即可看到变化；DSH 正式版没有 HMR，窗口内 `Ctrl+R` 无效。
 
