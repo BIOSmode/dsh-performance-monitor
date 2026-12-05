@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import './setup-import.mjs'
 const { Context } = await import('@deepseek-ai/cordis')
-const { installListenerInstrumentation } = await import('../instrumentation.mjs')
+const { installListenerInstrumentation, wrapListener } = await import('../instrumentation.mjs')
 
 test('Cordis tool waterfall keeps its result argument and next in order', async () => {
   const ctx = new Context()
@@ -69,4 +69,29 @@ test('monitor persistence records are not recursively sampled', () => {
   ctx.on('session/event', () => {})
   ctx.emit('session/event', { id: 's' }, { type: 'plugin:dsh-performance-monitor/timing', data: { timings: [] } })
   assert.equal(timings.length, 0)
+})
+
+test('instrumentation falls back to the default registration when its own decision fails', () => {
+  const ctx = new Context()
+  installListenerInstrumentation(ctx, {
+    record() {},
+    identify: () => ({}),
+    isTarget: () => { throw new Error('decision failed') },
+  })
+  let seen = 0
+  ctx.on('tools/execute', () => { seen += 1 })
+  ctx.emit('tools/execute', { callId: 'c', name: 'tool' })
+  assert.equal(seen, 1, 'a failure inside the hook must not swallow the listener')
+})
+
+test('non-function listeners are returned unchanged instead of being wrapped', () => {
+  const base = { phase: 'tools/execute', source: 'plugin', identify: () => ({}), record() {}, now: () => 0 }
+  for (const listener of [null, undefined, 42, 'listener', true]) {
+    assert.equal(wrapListener({ ...base, listener }), listener)
+  }
+  const fn = () => 'kept'
+  const wrapped = wrapListener({ ...base, listener: fn })
+  assert.equal(typeof wrapped, 'function')
+  assert.notEqual(wrapped, fn)
+  assert.equal(wrapListener({ ...base, listener: wrapped }), wrapped, 'an already instrumented listener is returned as is')
 })

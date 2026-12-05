@@ -204,13 +204,23 @@ function timingSource(timing) {
 
 function normalizeTiming(timing) {
   const normalized = {}
-  for (const key of ['kind', 'phase', 'source', 'tool', 'toolName', 'callId', 'turnId', 'turn', 'sessionId', 'phaseMs', 'ms', 'totalMs', 'status', 'detail', 'mode']) {
+  for (const key of ['kind', 'phase', 'source', 'tool', 'toolName', 'callId', 'turnId', 'turn', 'sessionId', 'phaseMs', 'ms', 'totalMs', 'status', 'detail', 'mode', 'count', 'sumMs', 'maxMs']) {
     if (timing[key] !== undefined) normalized[key] = timing[key]
   }
   if (normalized.turnId == null && normalized.turn != null) normalized.turnId = normalized.turn
   if (normalized.tool == null && normalized.toolName != null) normalized.tool = normalized.toolName
   if (normalized.phaseMs == null && duration(normalized.ms) != null) normalized.phaseMs = normalized.ms
   return normalized
+}
+
+/** Observations represented by one persisted row: raw rows are one, aggregates carry a count. */
+function timingObservationCount(timing) {
+  return Number.isSafeInteger(timing?.count) && timing.count > 0 ? timing.count : 1
+}
+
+/** Total listener time represented by one row: aggregated sumMs first, raw phaseMs second. */
+function timingInclusiveMs(timing) {
+  return duration(timing?.sumMs) ?? duration(timing?.phaseMs) ?? 0
 }
 
 function normalizeObservation(event, timing) {
@@ -309,8 +319,8 @@ function aggregateHook(turn, timing) {
     hook = { source, phase, kind, callCount: 0, inclusiveMs: 0 }
     turn.hooks.push(hook)
   }
-  hook.callCount += 1
-  hook.inclusiveMs += duration(timing.phaseMs) ?? 0
+  hook.callCount += timingObservationCount(timing)
+  hook.inclusiveMs += timingInclusiveMs(timing)
 }
 
 function normalizedToolPhase(phase) {
@@ -482,14 +492,18 @@ function applyEvent(state, event) {
   const data = event.data
   if (event.type === TIMING_OBSERVATION_TYPE) {
     const timings = Array.isArray(data.timings) ? data.timings.filter((timing) => timing && typeof timing === 'object') : []
-    if (timings.length === 0) return state
+    const diagnostics = data.diagnostics
+    const flagged = Boolean(diagnostics) && typeof diagnostics === 'object'
+      && (diagnostics.truncated === true || (Number.isFinite(diagnostics.droppedRecords) && diagnostics.droppedRecords > 0))
+    if (timings.length === 0) return flagged ? { ...state, observationsTruncated: true } : state
     const next = cloneState(state)
+    if (flagged) next.observationsTruncated = true
     const at = eventTime(event)
     for (let index = 0; index < timings.length; index += 1) {
       const observation = normalizeObservation(event, timings[index])
       observation.seq = observationSeq(next, event.seq, index)
       if (pushCapped(next.observations, observation)) next.observationsTruncated = true
-      next.observationCount = (next.observationCount ?? 0) + 1
+      next.observationCount = (next.observationCount ?? 0) + timingObservationCount(observation.data.timings[0])
       const turn = observationTurn(next, observation.data.timings[0])
       if (turn) attachObservation(next, turn, observation)
       updateClock(next, turn, at)

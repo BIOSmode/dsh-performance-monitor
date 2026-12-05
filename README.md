@@ -19,7 +19,7 @@
 
 ## 隐私
 
-只记录计时必需的元数据：`sessionId / turn / step / callId / toolName / kind / phase / source / ms / mode`。
+只记录计时必需的元数据：`sessionId / turn / step / callId / toolName / kind / phase / source / ms / mode`；监听器观测在内存里先按「阶段 + 来源 + 模式 + 轮次」聚合成一行，只落盘 `count / sumMs / maxMs`。
 
 **不记录**提示词、消息正文、工具参数、工具输出。所有数据留在本机（会话日志里的可忽略插件记录 + 本地报告文件），插件不发起任何网络请求。
 
@@ -30,6 +30,17 @@
 - **插件监听器耗时**是「含下游累计」的 waterfall 时间，同一段工具耗时可能被多个监听器各记一次，**不可相加**。
 - 监听器采样只覆盖**插件安装/重启之后**注册的监听器；安装前已注册的监听器不会被计时。
 - 面板只保留最近 20 轮的明细，聚合数据保留更久；被裁剪时界面会标注。
+- 监听器观测**不逐条落盘**：同一轮内同一「阶段 + 来源 + 模式」的观测合并成一行（`count` 次、`sumMs` 累计、`maxMs` 最大），聚合结果与逐条记录完全等价（测试覆盖）。工具阶段仍逐条记录，以便定位单次慢调用。
+
+## 写入节奏与上限
+
+插件只在需要时写会话日志（`plugin:dsh-performance-monitor/timing`，可忽略记录，不影响会话恢复/分叉）：
+
+- **检查点写入**：默认每 `checkpointMs`（30 秒）最多写一条；工具观测另有更短的防抖（≤2 秒），一轮内工具行满 50 行会立即写。
+- **轮末排空**：`turn/end` 时把本轮剩余观测全部写完，不受每轮条数上限约束。
+- **硬上限**：单条记录 ≤ `maxRowsPerRecord` 行（超出只拆成多条，不丢数据）；每会话最多 `maxRecordsPerSession` 条 / `maxRowsPerSession` 行；内存待写缓冲最多 `maxPendingRows` 行。超限的观测会被丢弃并计数。
+- **写入失败**：指数退避重试（`retryBaseMs` 起，上限 60 秒），最多 `maxWriteAttempts` 次；遇到永久性错误（会话已关闭/不存在/只读）或重试用尽后，停止该会话的写入并进入 10 分钟冷却，冷却期内新观测直接丢弃，冷却结束后允许一次探测。**不会**每秒重试，也不会刷屏日志（每会话每 60 秒最多一条 warn）。
+- **丢弃可见性**：发生丢弃时记录里带 `diagnostics.droppedRecords / writeFailures / truncated`，面板的 `coverage` 会标记 `observationsTruncated` / `incomplete`，界面显示「数据已裁剪，仅显示已采集事件」。
 
 ## 安装
 
@@ -48,7 +59,21 @@
 
 - 输入框下方「耗时」→ 点开面板；`Esc` 或点击外部关闭。
 - 面板内容随本轮进度实时更新，结束后保留最后一次快照。
-- 配置项（插件配置）：`enabled`（默认 `true`）、`verbose`（默认 `false`）、`sampleMs`（`50–10000`，默认 `1000`）。
+- 配置项（插件配置）：
+
+| 配置 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | `true` | 关闭后不采集、不写入 |
+| `verbose` | `false` | 预留 |
+| `checkpointMs` | `30000` | 检查点写入间隔（1000–600000） |
+| `maxRowsPerRecord` | `120` | 单条记录最多多少行（超出拆条，不丢数据） |
+| `maxRecordsPerTurn` | `8` | 每轮检查点记录数上限（轮末排空不受限） |
+| `maxRecordsPerSession` | `400` | 每会话记录数上限 |
+| `maxRowsPerSession` | `20000` | 每会话行数上限 |
+| `maxPendingRows` | `500` | 内存待写缓冲上限 |
+| `retryBaseMs` | `1000` | 写入失败的首轮退避 |
+| `maxWriteAttempts` | `6` | 连续失败多少次后停止写入并冷却 |
+| `sampleMs` | — | **已弃用**：`checkpointMs` 的别名，仅为兼容旧配置保留 |
 
 ### 每日复盘报告（可选）
 

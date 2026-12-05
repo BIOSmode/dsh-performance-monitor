@@ -324,3 +324,50 @@ test('attributes each turn to its dominant model and ranks models by usage frequ
     assert.equal(row.firstTokenMedianMs, null)
   }
 })
+
+test('counted hook rows aggregate identically to raw rows', () => {
+  const raw = reduce([
+    event('turn/start', { turn: 1 }, 0),
+    timing([
+      { kind: 'hook', phase: 'agent/pre-step', source: 'plugin-a', mode: 'inclusive', ms: 5, turn: 1 },
+      { kind: 'hook', phase: 'agent/pre-step', source: 'plugin-a', mode: 'inclusive', ms: 7, turn: 1 },
+      { kind: 'hook', phase: 'agent/pre-step', source: 'plugin-a', mode: 'inclusive', ms: 9, turn: 1 },
+    ], 10),
+  ])
+  const counted = reduce([
+    event('turn/start', { turn: 1 }, 0),
+    timing([{ kind: 'hook', phase: 'agent/pre-step', source: 'plugin-a', mode: 'inclusive', turn: 1, count: 3, sumMs: 21, maxMs: 9 }], 10),
+  ])
+
+  assert.deepEqual(counted.turns[0].hooks, raw.turns[0].hooks)
+  assert.deepEqual(view(counted).turns[0].sources, view(raw).turns[0].sources)
+  assert.equal(counted.observationCount, 3)
+  assert.equal(raw.observationCount, 3)
+  assert.equal(view(counted).coverage.observationsTruncated, false)
+})
+
+test('persistence diagnostics mark the observation coverage as truncated', () => {
+  const empty = reduce([
+    event('turn/start', { turn: 1 }, 0),
+    event(TIMING_OBSERVATION_TYPE, { timings: [], diagnostics: { droppedRecords: 4, writeFailures: 0, truncated: true } }, 10),
+  ])
+  assert.equal(view(empty).coverage.observationsTruncated, true)
+  assert.equal(view(empty).coverage.incomplete, true)
+
+  const withRows = reduce([
+    event('turn/start', { turn: 1 }, 0),
+    event(TIMING_OBSERVATION_TYPE, {
+      timings: [{ kind: 'hook', phase: 'agent/request', source: 'plugin-a', ms: 1, turn: 1 }],
+      diagnostics: { droppedRecords: 2, writeFailures: 1, truncated: false },
+    }, 10),
+  ])
+  assert.equal(view(withRows).coverage.observationsTruncated, true)
+  assert.equal(withRows.turns[0].hooks[0].callCount, 1)
+
+  const clean = reduce([
+    event('turn/start', { turn: 1 }, 0),
+    timing([{ kind: 'hook', phase: 'agent/request', source: 'plugin-a', ms: 1, turn: 1 }], 10),
+  ])
+  assert.equal(view(clean).coverage.observationsTruncated, false)
+  assert.equal(view(clean).coverage.incomplete, false)
+})

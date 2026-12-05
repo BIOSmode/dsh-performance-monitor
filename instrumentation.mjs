@@ -16,12 +16,17 @@ function isThenable(value) {
   }
 }
 
+function isWrappable(listener) {
+  // Reading a property of a primitive or null would throw and break registration.
+  return typeof listener === 'function' || (typeof listener === 'object' && listener !== null);
+}
+
 /**
  * Measure one listener without owning its decision or changing its result.
  * The caller registers the returned callback and keeps its disposer.
  */
 export function wrapListener({ listener, phase, source, identify, record, now }) {
-  if (listener[instrumented]) return listener;
+  if (!isWrappable(listener) || listener[instrumented]) return listener;
   const wrapped = function (...args) {
     let identity;
     try {
@@ -74,12 +79,18 @@ export function installListenerInstrumentation(ctx, options) {
   const { record, identify, isTarget = isMonitoredEvent, now = () => performance.now() } = options;
   const ownName = ctx.fiber?.name;
   return ctx.on('internal/listener', function (name, listener, options) {
-    if (name === 'internal/listener' || listener[instrumented] || !isTarget(name)) return;
-    const source = this.fiber?.name || 'unknown';
-    if (source === ownName) return;
-    const wrapped = wrapListener({ listener, phase: name, source, identify, record, now });
-    // Cordis supplies the normalized EventOptions object; preserve it verbatim.
-    return this.on(name, wrapped, options);
+    try {
+      if (name === 'internal/listener' || !isWrappable(listener) || listener[instrumented] || !isTarget(name)) return;
+      const source = this.fiber?.name || 'unknown';
+      if (source === ownName) return;
+      const wrapped = wrapListener({ listener, phase: name, source, identify, record, now });
+      if (wrapped === listener) return;
+      // Cordis supplies the normalized EventOptions object; preserve it verbatim.
+      return this.on(name, wrapped, options);
+    } catch {
+      // Instrumentation must never break registration: fall back to Cordis.
+      return;
+    }
   });
 }
 
